@@ -210,9 +210,9 @@ export function parseImageUrls(raw: string): string[] {
 
 export function formatCurrency(amount: number | null | undefined): string {
   const num = typeof amount === 'number' && Number.isFinite(amount) ? amount : 0;
-  return new Intl.NumberFormat('zh-TW', {
+  return new Intl.NumberFormat('zh-HK', {
     style: 'currency',
-    currency: 'TWD',
+    currency: 'HKD',
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(num);

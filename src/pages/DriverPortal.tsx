@@ -522,7 +522,7 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
 
                   <div>
                     <label htmlFor="applied-amount" className="block text-sm font-medium text-slate-700 mb-1.5">
-                      金額 (TWD) <span className="text-rose-600">*</span>
+                      金額 (HKD) <span className="text-rose-600">*</span>
                     </label>
                     <input
                       id="applied-amount"

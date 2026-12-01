@@ -550,7 +550,7 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-blue-50/70 border border-blue-200">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        新核准金額 (TWD) <span className="text-rose-600">*</span>
+                        新核准金額 (HKD) <span className="text-rose-600">*</span>
                       </label>
                       <input
                         type="number"
