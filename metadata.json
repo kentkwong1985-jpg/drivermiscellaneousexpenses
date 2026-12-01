@@ -1,0 +1,6 @@
+{
+  "name": "司機雜費報銷與審批管理系統",
+  "description": "專為物流車隊打造的司機雜費報銷、運單自動匹配與財務審批管理系統。",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
