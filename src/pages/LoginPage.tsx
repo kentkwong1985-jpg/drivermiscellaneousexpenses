@@ -23,13 +23,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setPassword('');
   }
 
-  function fillCredentials(user: string, pass: string, tab: LoginTab) {
-    setActiveTab(tab);
-    setError('');
-    setUsername(user);
-    setPassword(pass);
-  }
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
@@ -62,7 +55,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
         {/* Left column: System context */}
-        <div className="lg:col-span-6 flex flex-col justify-between bg-slate-900 text-white rounded-2xl p-8 lg:p-10">
+        <div className="lg:col-span-6 flex flex-col justify-center bg-slate-900 text-white rounded-2xl p-8 lg:p-10">
           <div>
             <div className="text-sm font-medium text-slate-300 tracking-wide">
               車隊營運與財務結算平台
@@ -98,36 +91,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <div className="mt-8 pt-6 border-t border-slate-800 text-xs text-slate-400">
-            <div className="font-medium text-slate-300 mb-2">測試帳號快速填入</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => fillCredentials('driver1', 'driver123', 'DRIVER')}
-                className="text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition-colors"
-              >
-                <div className="text-slate-200 font-medium">司機 陳大文</div>
-                <div className="font-mono-tabular text-[11px] text-slate-400 mt-0.5">driver1 / driver123</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillCredentials('admin', 'admin123', 'ADMIN')}
-                className="text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition-colors"
-              >
-                <div className="text-slate-200 font-medium">超級管理員</div>
-                <div className="font-mono-tabular text-[11px] text-slate-400 mt-0.5">admin / admin123</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillCredentials('reviewer', 'reviewer123', 'ADMIN')}
-                className="text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition-colors"
-              >
-                <div className="text-slate-200 font-medium">一般審核員</div>
-                <div className="font-mono-tabular text-[11px] text-slate-400 mt-0.5">reviewer / reviewer123</div>
-              </button>
             </div>
           </div>
         </div>
@@ -191,7 +154,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={activeTab === 'DRIVER' ? '例如：driver1' : '例如：admin 或 reviewer'}
+                placeholder={activeTab === 'DRIVER' ? '請輸入司機帳號' : '請輸入管理後台帳號'}
                 className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
               />
             </div>
