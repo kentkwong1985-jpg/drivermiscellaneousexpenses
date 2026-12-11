@@ -99,7 +99,17 @@ export function initDatabase(): void {
 
     CREATE INDEX IF NOT EXISTS idx_expense_records_waybill_status
       ON expense_records(waybill_no, status);
+
+    CREATE TABLE IF NOT EXISTS system_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
   `);
+
+  db.prepare(
+    `INSERT OR IGNORE INTO system_settings (key, value) VALUES ('require_waybill_match', 'false')`
+  ).run();
 
   const adminCount = (db.prepare('SELECT COUNT(*) as count FROM admin_users').get() as { count: number }).count;
   if (adminCount === 0) {
@@ -120,4 +130,19 @@ export function initDatabase(): void {
     const driverHash = bcrypt.hashSync('driver123', 10);
     insertDriver.run('D001', '陳大文', 'driver1', driverHash, 'ACTIVE');
   }
+}
+
+export function isWaybillMatchRequired(): boolean {
+  const row = db
+    .prepare("SELECT value FROM system_settings WHERE key = 'require_waybill_match'")
+    .get() as { value: string } | undefined;
+  return row?.value === 'true';
+}
+
+export function setWaybillMatchRequired(required: boolean): void {
+  db.prepare(
+    `INSERT INTO system_settings (key, value, updated_at)
+     VALUES ('require_waybill_match', ?, datetime('now', 'localtime'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now', 'localtime')`
+  ).run(required ? 'true' : 'false');
 }

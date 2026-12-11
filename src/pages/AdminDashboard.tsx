@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { AdminExpensesPanel } from '../components/AdminExpensesPanel';
@@ -72,6 +73,9 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
   const [retentionConfig, setRetentionConfig] = useState<RetentionConfigResponse | null>(null);
   const [retentionRunning, setRetentionRunning] = useState(false);
   const [retentionResult, setRetentionResult] = useState<RetentionCleanupResponse | null>(null);
+  const [requireWaybillMatch, setRequireWaybillMatch] = useState(false);
+  const [savingMatchConfig, setSavingMatchConfig] = useState(false);
+  const [matchConfigNotice, setMatchConfigNotice] = useState('');
 
   // 1.3 Waybills state
   const [batches, setBatches] = useState<ImportBatch[]>([]);
@@ -127,12 +131,14 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
 
   async function refreshOverview() {
     try {
-      const [statsRes, expensesRes] = await Promise.all([
+      const [statsRes, expensesRes, sysCfg] = await Promise.all([
         api.adminGetStats(),
         api.adminGetExpenses(),
+        api.adminGetSystemConfig(),
       ]);
       setStats(statsRes);
       setRecentExpenses(expensesRes.expenses);
+      setRequireWaybillMatch(sysCfg.require_waybill_match);
       if (user.role === 'ADMIN') {
         const retRes = await api.adminGetRetentionConfig();
         setRetentionConfig(retRes);
@@ -143,12 +149,14 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
   }
 
   async function refreshWaybills() {
-    const [batchesRes, waybillsRes] = await Promise.all([
+    const [batchesRes, waybillsRes, sysCfg] = await Promise.all([
       api.adminGetWaybillBatches(),
       api.adminGetWaybills(waybillSearch.trim()),
+      api.adminGetSystemConfig(),
     ]);
     setBatches(batchesRes.batches);
     setWaybills(waybillsRes.waybills);
+    setRequireWaybillMatch(sysCfg.require_waybill_match);
   }
 
   async function refreshDrivers(q = driverSearch) {
@@ -183,6 +191,35 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
       await refreshOverview();
     } finally {
       setRetentionRunning(false);
+    }
+  }
+
+  async function handleToggleWaybillMatch() {
+    if (user.role !== 'ADMIN') return;
+    setSavingMatchConfig(true);
+    setMatchConfigNotice('');
+    try {
+      const nextRequired = !requireWaybillMatch;
+      const res = await api.adminUpdateSystemConfig({
+        require_waybill_match: nextRequired,
+        unlock_pending_match: !nextRequired,
+      });
+      setRequireWaybillMatch(res.require_waybill_match);
+      if (!res.require_waybill_match) {
+        const unlocked = res.unlocked_count ?? 0;
+        setMatchConfigNotice(
+          unlocked > 0
+            ? `已切換為「選用配對模式」，並將原有 ${unlocked} 筆待匹配紀錄釋放為待審批。`
+            : '已切換為「選用配對模式」：司機提交報銷將直接進入待審批，不強制先導入運單。'
+        );
+      } else {
+        setMatchConfigNotice('已切換為「強制配對模式」：司機須填寫配送單號，且須配對已導入運單後方可審批。');
+      }
+      await refreshOverview();
+    } catch (err) {
+      setMatchConfigNotice(err instanceof ApiError ? err.message : '更新配對設定失敗');
+    } finally {
+      setSavingMatchConfig(false);
     }
   }
 
@@ -538,7 +575,7 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
                                 <span className="text-xs text-slate-500 font-mono-tabular">({row.driver_code})</span>
                               </td>
                               <td className="py-2.5 px-4 font-mono-tabular text-slate-900 whitespace-nowrap">
-                                {row.waybill_no}
+                                {row.waybill_no || '無單號'}
                               </td>
                               <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">{row.expense_type}</td>
                               <td className="py-2.5 px-4 font-mono-tabular text-slate-600 whitespace-nowrap">
@@ -565,6 +602,53 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
                       </tbody>
                     </table>
                   </div>
+                )}
+              </section>
+
+              {/* Waybill Matching Mode Card */}
+              <section className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                    <SlidersHorizontal className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-semibold text-slate-900">司機與運單號配對規則</h2>
+                      <span
+                        className={`text-xs font-semibold ${
+                          requireWaybillMatch ? 'text-amber-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        · {requireWaybillMatch ? '目前：強制配對（必須先導入運單）' : '目前：選用模式（非必要，直接進入待審批）'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {requireWaybillMatch
+                        ? '司機提交時必須填寫配送單號，未配對到導入運單的申請將停留在「待匹配」不可審批。'
+                        : '司機提交時配送單號為選填，所有申請直接進入「待審批」；若有導入運單仍會自動標記「已配對」供核對參考。'}
+                    </p>
+                    {matchConfigNotice && (
+                      <p className="mt-1.5 text-xs text-blue-700 font-medium">{matchConfigNotice}</p>
+                    )}
+                  </div>
+                </div>
+                {user.role === 'ADMIN' && (
+                  <button
+                    type="button"
+                    disabled={savingMatchConfig}
+                    onClick={handleToggleWaybillMatch}
+                    className={`min-h-[42px] px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                      requireWaybillMatch
+                        ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                    }`}
+                  >
+                    {savingMatchConfig
+                      ? '更新設定中...'
+                      : requireWaybillMatch
+                      ? '切換為選用（非必要）'
+                      : '開啟強制運單配對'}
+                  </button>
                 )}
               </section>
 
@@ -622,12 +706,41 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
           {/* 1.3 司機及配送單號導入介面 */}
           {section === 'WAYBILLS' && (
             <div className="space-y-6">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="text-xs text-slate-600 leading-relaxed">
+                  <span className="font-semibold text-slate-900">運單配對狀態：</span>
+                  {requireWaybillMatch ? (
+                    <span className="text-amber-700 font-medium">
+                      強制配對模式（司機報銷須配對已導入運單方可進入審批）
+                    </span>
+                  ) : (
+                    <span className="text-emerald-700 font-medium">
+                      選用模式（非必要 — 不導入運單也可直接審批，導入後將自動標記「已配對」供核對）
+                    </span>
+                  )}
+                </div>
+                {user.role === 'ADMIN' && (
+                  <button
+                    type="button"
+                    disabled={savingMatchConfig}
+                    onClick={handleToggleWaybillMatch}
+                    className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {savingMatchConfig
+                      ? '更新中...'
+                      : requireWaybillMatch
+                      ? '改為選用（非必要）'
+                      : '改為強制配對'}
+                  </button>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <section className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                   <div>
-                    <h2 className="text-base font-semibold text-slate-900">導入司機配送單號</h2>
+                    <h2 className="text-base font-semibold text-slate-900">導入司機配送單號（可選輔助核對）</h2>
                     <p className="text-xs text-slate-500 mt-1">
-                      支援 .xlsx / .csv 檔案。導入後將自動掃描並喚醒「待匹配」的司機雜費報銷紀錄。
+                      支援 .xlsx / .csv 檔案。導入後將自動比對司機報銷紀錄並標記配對狀態（若有待匹配紀錄亦會自動喚醒）。
                     </p>
                   </div>
 

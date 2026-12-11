@@ -88,7 +88,8 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
   const [resubmitSourceId, setResubmitSourceId] = useState<number | null>(null);
   const [existingUrls, setExistingUrls] = useState<string[]>([]);
 
-  // Form fields
+  // System config & form fields
+  const [requireWaybillMatch, setRequireWaybillMatch] = useState(false);
   const [waybillNo, setWaybillNo] = useState('');
   const [expenseType, setExpenseType] = useState<string>(EXPENSE_TYPES[0]);
   const [expenseDate, setExpenseDate] = useState(todayStr);
@@ -115,6 +116,13 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
       setLoadingList(false);
     }
   }
+
+  useEffect(() => {
+    api
+      .driverGetConfig()
+      .then((cfg) => setRequireWaybillMatch(cfg.require_waybill_match))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     loadExpenses(statusFilter);
@@ -225,7 +233,7 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
   const totalImageCount = existingUrls.length + compressedImages.length;
 
   function validateClientForm(): string | null {
-    if (!normalizedWaybill) return '請輸入或掃描配送單號';
+    if (requireWaybillMatch && !normalizedWaybill) return '請輸入或掃描配送單號';
     if (!EXPENSE_TYPES.includes(expenseType as (typeof EXPENSE_TYPES)[number])) return '請選擇雜費類型';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) return '請選擇發生日期';
     if (expenseDate > todayStr) return '發生日期不可選擇未來日期';
@@ -270,7 +278,9 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
         saved = res.expense;
         setFormSuccess(
           saved.status === 'PENDING_APPROVAL'
-            ? '修改已儲存，並成功匹配配送單，轉為「待審批」狀態！'
+            ? saved.matched_at
+              ? '修改已儲存，並成功配對配送單，轉為「待審批」狀態！'
+              : '修改已儲存，已轉為「待審批」狀態！'
             : '修改已儲存，目前仍為「待匹配」狀態，待後台導入配送單後將自動比對。'
         );
       } else {
@@ -281,7 +291,9 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
         saved = res.expense;
         setFormSuccess(
           saved.status === 'PENDING_APPROVAL'
-            ? '已送出並自動匹配到配送單，進入「待審批」狀態！'
+            ? saved.matched_at
+              ? '已送出並自動配對到配送單，進入「待審批」狀態！'
+              : '報銷申請已送出，直接進入「待審批」狀態！'
             : '已送出申請！系統尚未導入該配送單，已存為「待匹配」狀態。'
         );
       }
@@ -306,16 +318,18 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const check = await api.driverCheckWaybill(normalizedWaybill, editingId ?? undefined);
-      if (check.exists) {
-        setSubmitting(false);
-        setDuplicateConfirmOpen(true);
-        return;
+    if (normalizedWaybill) {
+      setSubmitting(true);
+      try {
+        const check = await api.driverCheckWaybill(normalizedWaybill, editingId ?? undefined);
+        if (check.exists) {
+          setSubmitting(false);
+          setDuplicateConfirmOpen(true);
+          return;
+        }
+      } catch {
+        // If check fails transiently, allow server-side submit to handle
       }
-    } catch {
-      // If check fails transiently, allow server-side submit to handle
     }
 
     await executeSubmit();
@@ -417,8 +431,10 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                   </h1>
                   <p className="text-xs text-slate-500 mt-1">
                     {editingId !== null
-                      ? '修改後將立即重新檢查配送單號是否已導入並匹配'
-                      : '單號送出前將自動去除前後空白並轉為大寫'}
+                      ? '修改後將立即更新報銷單並同步檢查配對狀態'
+                      : requireWaybillMatch
+                      ? '配送單號送出前將自動去除前後空白並轉為大寫'
+                      : '配送單號為選填項目，送出後將直接進入待審批流程'}
                   </p>
                 </div>
 
@@ -454,7 +470,12 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                 {/* 配送單號 + 掃描條碼按鈕 */}
                 <div>
                   <label htmlFor="waybill-no" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    配送單號 <span className="text-rose-600">*</span>
+                    配送單號{' '}
+                    {requireWaybillMatch ? (
+                      <span className="text-rose-600">*</span>
+                    ) : (
+                      <span className="text-xs font-normal text-slate-500">（選填）</span>
+                    )}
                   </label>
                   <div className="flex items-stretch gap-2">
                     <input
@@ -462,7 +483,9 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                       type="text"
                       value={waybillNo}
                       onChange={(e) => setWaybillNo(e.target.value)}
-                      placeholder="輸入或掃描配送單號"
+                      placeholder={
+                        requireWaybillMatch ? '輸入或掃描配送單號' : '選填：輸入或掃描配送單號（無單號可留空）'
+                      }
                       className="flex-1 min-w-0 min-h-[48px] px-3.5 py-2.5 text-base font-mono-tabular uppercase bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
                     />
                     <button
@@ -694,7 +717,7 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                       >
                         <div className="min-w-0">
                           <div className="text-sm font-medium text-slate-900 truncate">
-                            <span className="font-mono-tabular">{item.waybill_no}</span> · {item.expense_type}
+                            <span className="font-mono-tabular">{item.waybill_no || '無配送單號'}</span> · {item.expense_type}
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5 font-mono-tabular">
                             {item.expense_date}
@@ -781,7 +804,7 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                               {item.expense_date} · #{item.id}
                             </div>
                             <h2 className="text-base font-bold text-slate-900 font-mono-tabular mt-0.5 truncate">
-                              {item.waybill_no}
+                              {item.waybill_no || '無配送單號'}
                             </h2>
                             <div className="text-sm text-slate-700 mt-0.5">{item.expense_type}</div>
                           </div>
@@ -1008,7 +1031,7 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                   單號 #{selectedRecord.id} · {selectedRecord.expense_date}
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 mt-0.5 font-mono-tabular">
-                  {selectedRecord.waybill_no}
+                  {selectedRecord.waybill_no || '無配送單號'}
                 </h3>
               </div>
               <button

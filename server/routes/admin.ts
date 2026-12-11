@@ -5,7 +5,14 @@ import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
 import { authenticate, requireAdminUser, requireSuperAdmin, type AuthenticatedRequest } from '../auth.ts';
-import { db, normalizeDriverCode, normalizeWaybillNo, UPLOADS_DIR } from '../db.ts';
+import {
+  db,
+  isWaybillMatchRequired,
+  normalizeDriverCode,
+  normalizeWaybillNo,
+  setWaybillMatchRequired,
+  UPLOADS_DIR,
+} from '../db.ts';
 import { getImageRetentionDays, runImageRetentionCleanup } from '../jobs/imageRetention.ts';
 
 const router = Router();
@@ -60,19 +67,32 @@ router.get('/expenses', (req, res) => {
   const startDate = typeof req.query.start_date === 'string' ? req.query.start_date.trim() : '';
   const endDate = typeof req.query.end_date === 'string' ? req.query.end_date.trim() : '';
 
+  const requireMatch = isWaybillMatchRequired();
   const conditions: string[] = [];
   const params: Array<string | number> = [];
 
   if (tab === 'approval') {
     const allowedApprovalStatuses = ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'];
-    if (status && allowedApprovalStatuses.includes(status)) {
+    if (status === 'PENDING_APPROVAL') {
+      if (requireMatch) {
+        conditions.push("e.status = 'PENDING_APPROVAL'");
+      } else {
+        conditions.push("e.status IN ('PENDING_APPROVAL', 'PENDING_MATCH')");
+      }
+    } else if (status && allowedApprovalStatuses.includes(status)) {
       conditions.push('e.status = ?');
       params.push(status);
-    } else {
+    } else if (requireMatch) {
       conditions.push("e.status IN ('PENDING_APPROVAL', 'APPROVED', 'REJECTED')");
+    } else {
+      conditions.push("e.status IN ('PENDING_MATCH', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED')");
     }
   } else if (tab === 'unmatched') {
-    conditions.push("e.status = 'PENDING_MATCH'");
+    if (requireMatch) {
+      conditions.push("e.status = 'PENDING_MATCH'");
+    } else {
+      conditions.push("e.matched_at IS NULL AND e.status IN ('PENDING_MATCH', 'PENDING_APPROVAL')");
+    }
   } else {
     const validStatuses = ['PENDING_MATCH', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'WITHDRAWN'];
     if (status && validStatuses.includes(status)) {
@@ -116,11 +136,14 @@ router.get('/expenses', (req, res) => {
         d.name AS driver_name,
         d.username AS driver_username,
         a.display_name AS reviewer_name,
-        (
-          SELECT COUNT(*)
-          FROM expense_records e2
-          WHERE e2.waybill_no = e.waybill_no AND e2.status != 'WITHDRAWN'
-        ) AS waybill_active_count,
+        CASE
+          WHEN e.waybill_no != '' THEN (
+            SELECT COUNT(*)
+            FROM expense_records e2
+            WHERE e2.waybill_no = e.waybill_no AND e2.status != 'WITHDRAWN'
+          )
+          ELSE 0
+        END AS waybill_active_count,
         CAST(MAX(0, julianday('now', 'localtime') - julianday(e.created_at)) AS INTEGER) AS waiting_days
       FROM expense_records e
       JOIN drivers d ON e.driver_id = d.id
@@ -137,7 +160,7 @@ router.get('/expenses', (req, res) => {
     )
     .all(...params);
 
-  res.json({ expenses: rows });
+  res.json({ expenses: rows, require_waybill_match: requireMatch });
 });
 
 router.get('/expenses/export-preview', (req, res) => {
@@ -276,8 +299,17 @@ router.post('/expenses/:id/review', (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  if (record.status !== 'PENDING_APPROVAL') {
-    res.status(400).json({ error: '僅限「待審批」狀態的報銷單可進行審批，已審批紀錄不可修改' });
+  const requireMatch = isWaybillMatchRequired();
+  const canReview =
+    record.status === 'PENDING_APPROVAL' ||
+    (!requireMatch && record.status === 'PENDING_MATCH');
+
+  if (!canReview) {
+    res.status(400).json({
+      error: requireMatch
+        ? '僅限「待審批」狀態的報銷單可進行審批，已審批或未匹配紀錄不可修改'
+        : '僅限「待審批」狀態的報銷單可進行審批，已審批紀錄不可修改',
+    });
     return;
   }
 
@@ -345,11 +377,14 @@ router.post('/expenses/:id/review', (req: AuthenticatedRequest, res) => {
   const updated = db
     .prepare(
       `SELECT e.*, d.driver_code, d.name AS driver_name, a.display_name AS reviewer_name,
-        (
-          SELECT COUNT(*)
-          FROM expense_records e2
-          WHERE e2.waybill_no = e.waybill_no AND e2.status != 'WITHDRAWN'
-        ) AS waybill_active_count
+        CASE
+          WHEN e.waybill_no != '' THEN (
+            SELECT COUNT(*)
+            FROM expense_records e2
+            WHERE e2.waybill_no = e.waybill_no AND e2.status != 'WITHDRAWN'
+          )
+          ELSE 0
+        END AS waybill_active_count
        FROM expense_records e
        JOIN drivers d ON e.driver_id = d.id
        LEFT JOIN admin_users a ON e.reviewed_by = a.id
@@ -402,6 +437,45 @@ router.post('/expenses/:id/purge-images', (req, res) => {
   ).run(id);
 
   res.json({ message: '已清理該筆報銷單的憑證圖片檔案' });
+});
+
+router.get('/system/config', (_req, res) => {
+  res.json({
+    require_waybill_match: isWaybillMatchRequired(),
+  });
+});
+
+router.patch('/system/config', requireSuperAdmin, (req, res) => {
+  if (typeof req.body?.require_waybill_match !== 'boolean') {
+    res.status(400).json({ error: '請提供有效的運單配對設定（布林值）' });
+    return;
+  }
+
+  const required = req.body.require_waybill_match;
+  const unlockPendingMatch = req.body?.unlock_pending_match === true;
+
+  const applyConfig = db.transaction(() => {
+    setWaybillMatchRequired(required);
+    let unlockedCount = 0;
+    if (!required && unlockPendingMatch) {
+      const unlockRes = db
+        .prepare(
+          `UPDATE expense_records
+           SET status = 'PENDING_APPROVAL',
+               updated_at = datetime('now', 'localtime')
+           WHERE status = 'PENDING_MATCH'`
+        )
+        .run();
+      unlockedCount = unlockRes.changes;
+    }
+    return unlockedCount;
+  });
+
+  const unlockedCount = applyConfig();
+  res.json({
+    require_waybill_match: required,
+    unlocked_count: unlockedCount,
+  });
 });
 
 router.get('/system/retention-config', requireSuperAdmin, (_req, res) => {
@@ -614,13 +688,14 @@ router.post('/waybills/import', spreadsheetUpload.single('file'), (req: Authenti
       }
     }
 
-    const matchRes = db
+    const matchPendingRes = db
       .prepare(
         `UPDATE expense_records
          SET status = 'PENDING_APPROVAL',
              matched_at = datetime('now', 'localtime'),
              updated_at = datetime('now', 'localtime')
          WHERE status = 'PENDING_MATCH'
+           AND waybill_no != ''
            AND EXISTS (
              SELECT 1
              FROM drivers d
@@ -631,7 +706,25 @@ router.post('/waybills/import', spreadsheetUpload.single('file'), (req: Authenti
       )
       .run();
 
-    const matchedExpenseCount = matchRes.changes;
+    const matchApprovalRes = db
+      .prepare(
+        `UPDATE expense_records
+         SET matched_at = datetime('now', 'localtime'),
+             updated_at = datetime('now', 'localtime')
+         WHERE status = 'PENDING_APPROVAL'
+           AND matched_at IS NULL
+           AND waybill_no != ''
+           AND EXISTS (
+             SELECT 1
+             FROM drivers d
+             JOIN imported_waybills w ON w.driver_code = d.driver_code
+             WHERE d.id = expense_records.driver_id
+               AND w.waybill_no = expense_records.waybill_no
+           )`
+      )
+      .run();
+
+    const matchedExpenseCount = matchPendingRes.changes + matchApprovalRes.changes;
 
     db.prepare(
       `UPDATE import_batches

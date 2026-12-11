@@ -13,6 +13,7 @@ import type {
   ImportedWaybill,
   RetentionCleanupResponse,
   RetentionConfigResponse,
+  SystemConfigResponse,
 } from '../types';
 
 let memoryToken: string | null = null;
@@ -82,6 +83,8 @@ export const api = {
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
 
+  driverGetConfig: () => request<SystemConfigResponse>('/api/driver/config'),
+
   driverCheckWaybill: (waybillNo: string, excludeId?: number) => {
     const params = new URLSearchParams({ waybill_no: waybillNo });
     if (excludeId) params.set('exclude_id', String(excludeId));
@@ -132,7 +135,7 @@ export const api = {
     if (filters?.start_date) params.set('start_date', filters.start_date);
     if (filters?.end_date) params.set('end_date', filters.end_date);
     const qs = params.toString() ? `?${params.toString()}` : '';
-    return request<{ expenses: ExpenseRecord[] }>(`/api/admin/expenses${qs}`);
+    return request<{ expenses: ExpenseRecord[]; require_waybill_match?: boolean }>(`/api/admin/expenses${qs}`);
   },
 
   adminGetExportPreview: (filters: {
@@ -168,6 +171,15 @@ export const api = {
   adminPurgeExpenseImages: (id: number) =>
     request<{ message: string }>(`/api/admin/expenses/${id}/purge-images`, {
       method: 'POST',
+    }),
+
+  adminGetSystemConfig: () =>
+    request<SystemConfigResponse>('/api/admin/system/config'),
+
+  adminUpdateSystemConfig: (payload: { require_waybill_match: boolean; unlock_pending_match?: boolean }) =>
+    request<SystemConfigResponse>('/api/admin/system/config', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     }),
 
   adminGetRetentionConfig: () =>

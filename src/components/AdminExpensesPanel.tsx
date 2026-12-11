@@ -37,6 +37,7 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
   const [endDate, setEndDate] = useState('');
 
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [requireWaybillMatch, setRequireWaybillMatch] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Review / detail modal
@@ -60,6 +61,9 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
         end_date: endDate || undefined,
       });
       setExpenses(res.expenses);
+      if (typeof res.require_waybill_match === 'boolean') {
+        setRequireWaybillMatch(res.require_waybill_match);
+      }
     } finally {
       setLoading(false);
     }
@@ -101,9 +105,13 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
     setReviewError('');
   }
 
+  function canReviewRecord(record: ExpenseRecord): boolean {
+    return record.status === 'PENDING_APPROVAL' || (!requireWaybillMatch && record.status === 'PENDING_MATCH');
+  }
+
   async function handleReviewSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!selected || selected.status !== 'PENDING_APPROVAL') return;
+    if (!selected || !canReviewRecord(selected)) return;
     setReviewError('');
 
     if (reviewMode === 'MODIFIED') {
@@ -176,7 +184,7 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          審批作業區（已匹配運單）
+          {requireWaybillMatch ? '審批作業區（已匹配運單）' : '審批作業區'}
         </button>
         <button
           type="button"
@@ -189,7 +197,7 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          未匹配異常監控（唯讀）
+          {requireWaybillMatch ? '未匹配異常監控（唯讀）' : '未配對運單紀錄'}
         </button>
       </div>
 
@@ -231,7 +239,7 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
               <option value="PENDING_APPROVAL">待審批</option>
               <option value="APPROVED">已通過</option>
               <option value="REJECTED">已拒絕</option>
-              <option value="ALL">全部已匹配紀錄</option>
+              <option value="ALL">{requireWaybillMatch ? '全部已匹配紀錄' : '全部審批紀錄'}</option>
             </select>
           </div>
         )}
@@ -279,7 +287,15 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
         <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
           <span>
-            此分頁為唯讀異常監控，僅列出尚未匹配到配送單號（<span className="font-mono-tabular">PENDING_MATCH</span>）的報銷申請。請核對司機是否誤植單號，或前往「配送單號導入」補齊運單以自動喚醒。
+            {requireWaybillMatch ? (
+              <>
+                此分頁為唯讀異常監控，僅列出尚未匹配到配送單號（<span className="font-mono-tabular">PENDING_MATCH</span>）的報銷申請。請核對司機是否誤植單號，或前往「配送單號導入」補齊運單以自動喚醒。
+              </>
+            ) : (
+              <>
+                目前系統為「運單配對選用」模式：以下列出尚未配對到已導入運單的待審紀錄，您可直接點擊「進入審批」審核，或選擇於「配送單號導入」補齊運單資料作為核對參考。
+              </>
+            )}
           </span>
         </div>
       )}
@@ -326,7 +342,18 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
                       </td>
                       <td className="py-2.5 px-4 whitespace-nowrap">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono-tabular font-medium text-slate-900">{row.waybill_no}</span>
+                          <span className="font-mono-tabular font-medium text-slate-900">
+                            {row.waybill_no || '無配送單號'}
+                          </span>
+                          {row.waybill_no && (
+                            <span
+                              className={`text-[11px] font-medium ${
+                                row.matched_at ? 'text-emerald-700' : 'text-slate-400'
+                              }`}
+                            >
+                              · {row.matched_at ? '已配對' : '未配對'}
+                            </span>
+                          )}
                           {isMultiClaim && (
                             <span className="px-1.5 py-0.5 text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-300 rounded">
                               同單多筆
@@ -364,7 +391,7 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
                           className="min-h-[36px] px-3 py-1 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>{row.status === 'PENDING_APPROVAL' ? '進入審批' : '檢視'}</span>
+                          <span>{canReviewRecord(row) ? '進入審批' : '檢視'}</span>
                         </button>
                       </td>
                     </tr>
@@ -392,7 +419,18 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
                   報銷單 #{selected.id} · {selected.driver_name} ({selected.driver_code})
                 </div>
                 <div className="flex items-center gap-2 mt-1">
-                  <h3 className="text-lg font-bold text-slate-900 font-mono-tabular">{selected.waybill_no}</h3>
+                  <h3 className="text-lg font-bold text-slate-900 font-mono-tabular">
+                    {selected.waybill_no || '無配送單號'}
+                  </h3>
+                  {selected.waybill_no && (
+                    <span
+                      className={`text-xs font-medium ${
+                        selected.matched_at ? 'text-emerald-700' : 'text-slate-500'
+                      }`}
+                    >
+                      · {selected.matched_at ? '已配對導入運單' : '未配對導入運單'}
+                    </span>
+                  )}
                   {(selected.waybill_active_count || 0) > 1 && (
                     <span className="px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 rounded">
                       同單多筆 ({selected.waybill_active_count} 筆)
@@ -479,8 +517,8 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
               )}
             </div>
 
-            {/* 3 Approval Operations (ONLY PENDING_APPROVAL) */}
-            {selected.status === 'PENDING_APPROVAL' ? (
+            {/* 3 Approval Operations */}
+            {canReviewRecord(selected) ? (
               <form onSubmit={handleReviewSubmit} className="pt-4 space-y-4">
                 {reviewError && (
                   <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs">

@@ -306,9 +306,13 @@ export function AdminExportPanel() {
           <div className="text-sm leading-relaxed">
             <span className="font-semibold">關帳防漏警示：</span>
             注意：該區間內目前尚有{' '}
-            <span className="font-mono-tabular font-bold text-amber-950">{pendingApp}</span> 筆待審批、{' '}
-            <span className="font-mono-tabular font-bold text-amber-950">{pendingMat}</span>{' '}
-            筆待匹配紀錄未納入已通過匯總金額。
+            <span className="font-mono-tabular font-bold text-amber-950">{pendingApp}</span> 筆待審批
+            {pendingMat > 0 && (
+              <>
+                、<span className="font-mono-tabular font-bold text-amber-950">{pendingMat}</span> 筆待匹配
+              </>
+            )}
+            紀錄未納入已通過匯總金額。
           </div>
         </div>
       )}
@@ -414,7 +418,7 @@ export function AdminExportPanel() {
                   return (
                     <tr key={row.id} className="hover:bg-slate-50">
                       <td className="py-2.5 px-4 font-mono-tabular font-medium text-slate-900 whitespace-nowrap">
-                        {row.waybill_no}
+                        {row.waybill_no || '無單號'}
                       </td>
                       <td className="py-2.5 px-4 whitespace-nowrap">
                         <span className="font-mono-tabular text-slate-600">{row.driver_code}</span> · {row.driver_name}

@@ -4,7 +4,7 @@ import path from 'path';
 import { Router } from 'express';
 import multer from 'multer';
 import { authenticate, requireDriver, type AuthenticatedRequest } from '../auth.ts';
-import { db, normalizeWaybillNo, UPLOADS_DIR } from '../db.ts';
+import { db, isWaybillMatchRequired, normalizeWaybillNo, UPLOADS_DIR } from '../db.ts';
 
 const router = Router();
 
@@ -72,7 +72,10 @@ function formatYmdLocal(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function validateExpensePayload(body: Record<string, unknown>): {
+function validateExpensePayload(
+  body: Record<string, unknown>,
+  requireWaybillMatch: boolean
+): {
   error?: string;
   waybillNo: string;
   expenseType: string;
@@ -88,8 +91,12 @@ function validateExpensePayload(body: Record<string, unknown>): {
   const appliedAmount = Number(rawAmountStr);
   const driverRemark = typeof body?.driver_remark === 'string' ? body.driver_remark.trim() : '';
 
-  if (!waybillNo) {
+  if (requireWaybillMatch && !waybillNo) {
     return { error: '請輸入配送單號', waybillNo: '', expenseType: '', expenseDate: '', appliedAmount: 0, driverRemark: '' };
+  }
+
+  if (waybillNo.length > 64) {
+    return { error: '配送單號長度不可超過 64 字元', waybillNo, expenseType, expenseDate, appliedAmount: 0, driverRemark };
   }
 
   if (!ALLOWED_EXPENSE_TYPES.includes(expenseType as (typeof ALLOWED_EXPENSE_TYPES)[number])) {
@@ -136,13 +143,17 @@ function parseUrlArray(raw: unknown): string[] {
 
 router.use(authenticate, requireDriver);
 
+router.get('/config', (_req, res) => {
+  res.json({ require_waybill_match: isWaybillMatchRequired() });
+});
+
 router.get('/expenses/check-waybill', (req: AuthenticatedRequest, res) => {
   const user = req.user!;
   const waybillNo = normalizeWaybillNo(typeof req.query.waybill_no === 'string' ? req.query.waybill_no : '');
   const excludeId = Number(req.query.exclude_id || 0);
 
   if (!waybillNo) {
-    res.status(400).json({ error: '請提供配送單號' });
+    res.json({ waybill_no: '', exists: false, count: 0 });
     return;
   }
 
@@ -212,7 +223,8 @@ router.post('/expenses', upload.array('images', 3), (req: AuthenticatedRequest, 
     return;
   }
 
-  const validated = validateExpensePayload(req.body || {});
+  const requireMatch = isWaybillMatchRequired();
+  const validated = validateExpensePayload(req.body || {}, requireMatch);
   if (validated.error) {
     cleanupFiles(files);
     res.status(400).json({ error: validated.error });
@@ -260,18 +272,21 @@ router.post('/expenses', upload.array('images', 3), (req: AuthenticatedRequest, 
     return;
   }
 
-  const matchedWaybill = db
-    .prepare('SELECT id FROM imported_waybills WHERE driver_code = ? AND waybill_no = ?')
-    .get(user.driver_code, validated.waybillNo) as { id: number } | undefined;
+  const matchedWaybill = validated.waybillNo
+    ? (db
+        .prepare('SELECT id FROM imported_waybills WHERE driver_code = ? AND waybill_no = ?')
+        .get(user.driver_code, validated.waybillNo) as { id: number } | undefined)
+    : undefined;
 
-  const status = matchedWaybill ? 'PENDING_APPROVAL' : 'PENDING_MATCH';
+  const isMatched = Boolean(matchedWaybill);
+  const status = !requireMatch || isMatched ? 'PENDING_APPROVAL' : 'PENDING_MATCH';
 
   const result = db
     .prepare(
       `INSERT INTO expense_records (
         driver_id, waybill_no, expense_type, expense_date, applied_amount,
         driver_remark, image_urls, status, matched_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'PENDING_APPROVAL' THEN datetime('now', 'localtime') ELSE NULL END)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now', 'localtime') ELSE NULL END)`
     )
     .run(
       user.id,
@@ -282,7 +297,7 @@ router.post('/expenses', upload.array('images', 3), (req: AuthenticatedRequest, 
       validated.driverRemark,
       JSON.stringify(finalUrls),
       status,
-      status
+      isMatched ? 1 : 0
     );
 
   const created = db
@@ -328,7 +343,8 @@ router.patch('/expenses/:id', upload.array('images', 3), (req: AuthenticatedRequ
     return;
   }
 
-  const validated = validateExpensePayload(req.body || {});
+  const requireMatch = isWaybillMatchRequired();
+  const validated = validateExpensePayload(req.body || {}, requireMatch);
   if (validated.error) {
     cleanupFiles(files);
     res.status(400).json({ error: validated.error });
@@ -352,11 +368,14 @@ router.patch('/expenses/:id', upload.array('images', 3), (req: AuthenticatedRequ
   const removedUrls = existingUrls.filter((u) => !keptUrls.includes(u));
   deleteStoredUrls(removedUrls);
 
-  const matchedWaybill = db
-    .prepare('SELECT id FROM imported_waybills WHERE driver_code = ? AND waybill_no = ?')
-    .get(user.driver_code, validated.waybillNo) as { id: number } | undefined;
+  const matchedWaybill = validated.waybillNo
+    ? (db
+        .prepare('SELECT id FROM imported_waybills WHERE driver_code = ? AND waybill_no = ?')
+        .get(user.driver_code, validated.waybillNo) as { id: number } | undefined)
+    : undefined;
 
-  const nextStatus = matchedWaybill ? 'PENDING_APPROVAL' : 'PENDING_MATCH';
+  const isMatched = Boolean(matchedWaybill);
+  const nextStatus = !requireMatch || isMatched ? 'PENDING_APPROVAL' : 'PENDING_MATCH';
 
   db.prepare(
     `UPDATE expense_records
@@ -367,7 +386,7 @@ router.patch('/expenses/:id', upload.array('images', 3), (req: AuthenticatedRequ
          driver_remark = ?,
          image_urls = ?,
          status = ?,
-         matched_at = CASE WHEN ? = 'PENDING_APPROVAL' THEN datetime('now', 'localtime') ELSE NULL END,
+         matched_at = CASE WHEN ? = 1 THEN datetime('now', 'localtime') ELSE NULL END,
          updated_at = datetime('now', 'localtime')
      WHERE id = ?`
   ).run(
@@ -378,7 +397,7 @@ router.patch('/expenses/:id', upload.array('images', 3), (req: AuthenticatedRequ
     validated.driverRemark,
     JSON.stringify(finalUrls),
     nextStatus,
-    nextStatus,
+    isMatched ? 1 : 0,
     id
   );
 

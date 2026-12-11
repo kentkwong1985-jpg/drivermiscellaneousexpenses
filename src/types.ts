@@ -102,6 +102,11 @@ export interface RetentionCleanupResponse {
   deletedFiles: number;
 }
 
+export interface SystemConfigResponse {
+  require_waybill_match: boolean;
+  unlocked_count?: number;
+}
+
 export interface DriverAccountRow {
   id: number;
   driver_code: string;
