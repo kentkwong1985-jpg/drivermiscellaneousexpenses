@@ -57,8 +57,22 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         {/* Left column: System context */}
         <div className="lg:col-span-6 flex flex-col justify-center bg-slate-900 text-white rounded-2xl p-8 lg:p-10">
           <div>
-            <div className="text-sm font-medium text-slate-300 tracking-wide">
-              車隊營運與財務結算平台
+            <div className="flex items-center gap-4 mb-6">
+              <div className="w-16 h-16 rounded-2xl bg-white p-1.5 shadow-sm shrink-0 flex items-center justify-center">
+                <img
+                  src="/assets/aistudio/JS_Logistics_Logo_52417113.jpeg"
+                  alt="忠迅物流有限公司 Logo"
+                  className="w-full h-full object-contain rounded-xl"
+                />
+              </div>
+              <div>
+                <div className="text-lg font-bold text-white tracking-wide">
+                  忠迅物流有限公司
+                </div>
+                <div className="text-xs font-medium text-slate-400 tracking-wide mt-0.5">
+                  車隊營運與財務結算平台
+                </div>
+              </div>
             </div>
             <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
               司機雜費報銷與審批管理系統
@@ -187,6 +201,10 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </form>
         </div>
       </div>
+
+      <footer className="max-w-5xl w-full mx-auto mt-6 text-center text-xs text-slate-500">
+        此系統由 忠迅物流有限公司 擁有
+      </footer>
     </div>
   );
 }

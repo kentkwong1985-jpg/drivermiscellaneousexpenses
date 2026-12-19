@@ -394,14 +394,24 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-slate-900 text-slate-200">
-      <div className="px-5 h-16 flex items-center justify-between border-b border-slate-800">
-        <span className="text-sm font-bold text-white tracking-tight whitespace-nowrap">
-          雜費報銷審批後台
-        </span>
+      <div className="px-4 h-16 flex items-center justify-between gap-2 border-b border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-white p-0.5 shrink-0 flex items-center justify-center">
+            <img
+              src="/assets/aistudio/JS_Logistics_Logo_52417113.jpeg"
+              alt="忠迅物流有限公司 Logo"
+              className="w-full h-full object-contain rounded-md"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white truncate">忠迅物流有限公司</div>
+            <div className="text-[11px] text-slate-400 truncate">雜費報銷審批後台</div>
+          </div>
+        </div>
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-white"
+          className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-white shrink-0"
           aria-label="關閉選單"
         >
           <X className="w-5 h-5" />
@@ -1239,6 +1249,10 @@ export function AdminDashboard({ user, onLogout }: AdminDashboardProps) {
           )}
 
           {section === 'PASSWORD' && <ChangePasswordPanel />}
+
+          <footer className="mt-10 pt-4 border-t border-slate-200 text-center text-xs text-slate-400">
+            此系統由 忠迅物流有限公司 擁有
+          </footer>
         </main>
       </div>
 

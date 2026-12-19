@@ -361,6 +361,11 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
       <header className="sticky top-0 z-30 h-13 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-5xl mx-auto h-full px-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/assets/aistudio/JS_Logistics_Logo_52417113.jpeg"
+              alt="忠迅物流有限公司 Logo"
+              className="w-8 h-8 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
+            />
             <span className="text-base font-bold text-slate-900 whitespace-nowrap shrink-0">
               司機報銷系統
             </span>
@@ -921,6 +926,10 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
             <ChangePasswordPanel compact />
           </div>
         )}
+
+        <footer className="mt-8 pb-4 text-center text-xs text-slate-400">
+          此系統由 忠迅物流有限公司 擁有
+        </footer>
       </main>
 
       {/* Mobile Fixed Bottom Navigation Bar (60px) */}
