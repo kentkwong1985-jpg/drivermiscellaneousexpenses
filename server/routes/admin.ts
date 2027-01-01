@@ -241,6 +241,7 @@ router.get('/expenses/export-preview', (req, res) => {
         d.driver_code,
         d.name AS driver_name,
         e.expense_date,
+        e.created_at,
         e.expense_type,
         e.applied_amount,
         e.approved_amount,

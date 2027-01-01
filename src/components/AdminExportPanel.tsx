@@ -123,6 +123,7 @@ export function AdminExportPanel() {
               司機工號: r.driver_code,
               司機姓名: r.driver_name,
               發生日: r.expense_date,
+              提交時間: r.created_at || '-',
               雜費類型: r.expense_type,
               申請金額: r.applied_amount,
               核准金額: r.approved_amount ?? '',
@@ -140,6 +141,7 @@ export function AdminExportPanel() {
               司機工號: '',
               司機姓名: '該區間無符合明細',
               發生日: '',
+              提交時間: '',
               雜費類型: '',
               申請金額: '',
               核准金額: '',
@@ -163,6 +165,7 @@ export function AdminExportPanel() {
       { wch: 12 },
       { wch: 14 },
       { wch: 12 },
+      { wch: 20 },
       { wch: 14 },
       { wch: 12 },
       { wch: 12 },
@@ -403,6 +406,7 @@ export function AdminExportPanel() {
                   <th className="py-2.5 px-4 font-medium">配送單號</th>
                   <th className="py-2.5 px-4 font-medium">司機</th>
                   <th className="py-2.5 px-4 font-medium">發生日</th>
+                  <th className="py-2.5 px-4 font-medium">提交時間</th>
                   <th className="py-2.5 px-4 font-medium">雜費類型</th>
                   <th className="py-2.5 px-4 font-medium text-right">申請金額</th>
                   <th className="py-2.5 px-4 font-medium text-right">核准金額</th>
@@ -425,6 +429,9 @@ export function AdminExportPanel() {
                       </td>
                       <td className="py-2.5 px-4 font-mono-tabular text-slate-600 whitespace-nowrap">
                         {row.expense_date}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono-tabular text-xs text-slate-600 whitespace-nowrap">
+                        {row.created_at || '-'}
                       </td>
                       <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">{row.expense_type}</td>
                       <td className="py-2.5 px-4 font-mono-tabular text-right whitespace-nowrap">

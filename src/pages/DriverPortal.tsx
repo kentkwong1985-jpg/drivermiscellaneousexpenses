@@ -724,8 +724,8 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                           <div className="text-sm font-medium text-slate-900 truncate">
                             <span className="font-mono-tabular">{item.waybill_no || '無配送單號'}</span> · {item.expense_type}
                           </div>
-                          <div className="text-xs text-slate-500 mt-0.5 font-mono-tabular">
-                            {item.expense_date}
+                          <div className="text-xs text-slate-500 mt-0.5 font-mono-tabular truncate">
+                            {item.expense_date} · 提交 {item.created_at || '-'}
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -807,6 +807,9 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                           <div className="min-w-0">
                             <div className="text-xs text-slate-500 font-mono-tabular">
                               {item.expense_date} · #{item.id}
+                            </div>
+                            <div className="text-[11px] text-slate-400 font-mono-tabular mt-0.5">
+                              提交：{item.created_at || '-'}
                             </div>
                             <h2 className="text-base font-bold text-slate-900 font-mono-tabular mt-0.5 truncate">
                               {item.waybill_no || '無配送單號'}
@@ -1059,6 +1062,14 @@ export function DriverPortal({ user, onLogout }: DriverPortalProps) {
                 <span className={`font-semibold ${STATUS_META[selectedRecord.status].textClass}`}>
                   {STATUS_META[selectedRecord.status].label}
                 </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">發生日期</span>
+                <span className="font-mono-tabular text-slate-900">{selectedRecord.expense_date}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">提交時間</span>
+                <span className="font-mono-tabular text-slate-900">{selectedRecord.created_at || '-'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">雜費類型</span>

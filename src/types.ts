@@ -69,6 +69,7 @@ export interface ExportDetailRow {
   driver_code: string;
   driver_name: string;
   expense_date: string;
+  created_at: string;
   expense_type: string;
   applied_amount: number;
   approved_amount: number | null;

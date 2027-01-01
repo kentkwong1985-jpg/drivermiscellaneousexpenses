@@ -317,6 +317,7 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
                   <th className="py-2.5 px-4 font-medium">配送單號</th>
                   <th className="py-2.5 px-4 font-medium">類型</th>
                   <th className="py-2.5 px-4 font-medium">發生日</th>
+                  <th className="py-2.5 px-4 font-medium">提交時間</th>
                   <th className="py-2.5 px-4 font-medium text-right">申請金額</th>
                   {activeTab === 'approval' ? (
                     <th className="py-2.5 px-4 font-medium text-right">核准金額</th>
@@ -364,6 +365,9 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
                       <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">{row.expense_type}</td>
                       <td className="py-2.5 px-4 font-mono-tabular text-slate-600 whitespace-nowrap">
                         {row.expense_date}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono-tabular text-xs text-slate-600 whitespace-nowrap">
+                        {row.created_at || '-'}
                       </td>
                       <td className="py-2.5 px-4 font-mono-tabular text-right font-medium text-slate-900 whitespace-nowrap">
                         {formatCurrency(row.applied_amount)}
@@ -468,6 +472,10 @@ export function AdminExpensesPanel({ onDataChanged }: AdminExpensesPanelProps) {
                 <div className={`font-semibold mt-0.5 ${STATUS_META[selected.status].textClass}`}>
                   {STATUS_META[selected.status].label}
                 </div>
+              </div>
+              <div className="col-span-2 sm:col-span-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span className="text-slate-500">提交時間</span>
+                <span className="font-mono-tabular text-slate-700">{selected.created_at || '-'}</span>
               </div>
             </div>
 
